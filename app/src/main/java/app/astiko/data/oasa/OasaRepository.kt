@@ -57,6 +57,11 @@ class OasaRepository(
      *  semantics live on the [mutex] comment. */
     private val servingLinesCache = mutableMapOf<String, List<String>>()
 
+    /** Every route of a stop, hidden short-turn routes included, kept raw so
+     *  the names are picked in the current language. Stops whose arrivals
+     *  all match the route list never fill it. */
+    private val arrivalRouteCache = mutableMapOf<String, Map<String, OasaRouteDto>>()
+
     override val provider: Provider = Provider.OASA
 
     /** OASA has no language switch. English lives in the `*Eng` fields,
@@ -68,6 +73,10 @@ class OasaRepository(
         el: String?,
         eng: String?,
     ): String? = if (english) eng ?: el else el
+
+    /** Route descriptions of the internal short-turn routes start with
+     *  "*** ", which is not meant for the rider. */
+    private fun riderText(text: String?): String? = text?.trimStart('*')?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
      * One stop of a nearby or route response. A stop without usable
@@ -98,6 +107,20 @@ class OasaRepository(
             lon = lng?.toDoubleOrNull(),
             heading = heading?.toFloatOrNull(),
         )
+
+    /** A route that getStopRoutes drops, shaped as the line an arrival row
+     *  needs. The star marks the hidden routes and the route's own
+     *  description is the short-turn terminus, not the line's. */
+    private fun OasaRouteDto.toArrivalLine(): Line? {
+        val number = lineId?.trimEnd('*')?.takeIf { it.isNotBlank() } ?: return null
+        return Line(
+            provider = provider,
+            id = routeCode,
+            shortName = number,
+            longName = riderText(pick(lineDescr, lineDescrEng)) ?: "",
+            destination = riderText(pick(routeDescr, routeDescrEng)) ?: "",
+        )
+    }
 
     override suspend fun getStopsNear(
         lat: Double,
@@ -311,6 +334,22 @@ class OasaRepository(
             .distinctBy { it.shortName }
             .sortedWith(Comparator { a, b -> compareLineShortNames(a.shortName, b.shortName) })
 
+    /** Every route of a stop, hidden ones included, fetched once and kept on
+     *  success (a cancelled fetch is retried, not cached). The answer is the
+     *  whole list, so a route code it lacks is not refetched on every poll. */
+    private suspend fun stopRouteList(stopId: String): Map<String, OasaRouteDto> {
+        mutex.withLock { arrivalRouteCache[stopId] }?.let { return it }
+        return runCatchingNotCancelled {
+            api
+                .getRoutesForStop(stopId)
+                .asArrayOrNull()
+                .orEmpty()
+                .mapNotNull { obj -> json.decodeOrNull(obj, OasaRouteDto.serializer()) }
+                .associateBy { it.routeCode }
+        }.onSuccess { routes -> mutex.withLock { arrivalRouteCache[stopId] = routes } }
+            .getOrDefault(emptyMap())
+    }
+
     override fun observeArrivals(
         stopId: String,
         lines: List<Line>,
@@ -318,14 +357,32 @@ class OasaRepository(
         flow {
             while (true) {
                 val objects = api.getStopArrivals(stopId).asArrayOrNull() ?: emptyList()
-                val arrivals =
+                val decoded =
                     objects
                         .mapNotNull { obj ->
                             val dto =
                                 json.decodeOrNull(obj, OasaArrivalDto.serializer())
                                     ?: return@mapNotNull null
                             val minutes = dto.minutes?.toIntOrNull() ?: return@mapNotNull null
-                            val line = lines.firstOrNull { it.id == dto.routeCode }
+                            dto to minutes
+                        }
+                val byRoute = lines.associateBy { it.id }
+                // A hidden short-turn route (`5*`) still reports arrivals
+                // here even though getStopRoutes drops it from `lines`, so
+                // those rows are named from the stop's full route list
+                // instead of staying blank.
+                val unresolved =
+                    decoded
+                        .map { it.first.routeCode }
+                        .filterNot(byRoute::containsKey)
+                        .distinct()
+                val hiddenRoutes = if (unresolved.isEmpty()) emptyMap() else stopRouteList(stopId)
+                val arrivals =
+                    decoded
+                        .map { (dto, minutes) ->
+                            val line =
+                                byRoute[dto.routeCode]
+                                    ?: hiddenRoutes[dto.routeCode]?.toArrivalLine()
                             Arrival(
                                 routeCode = dto.routeCode,
                                 lineShortName = line?.shortName ?: "",
