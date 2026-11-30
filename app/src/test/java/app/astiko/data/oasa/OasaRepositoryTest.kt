@@ -898,6 +898,88 @@ class OasaRepositoryTest {
             assertNull(arrivals[0].vehicle) // never a bogus marker at (0, 0)
         }
 
+    @Test
+    fun arrivals_hiddenShortTurnRoute_keepsNumberAndOwnDirection() =
+        runBlocking {
+            // Short-turn loops come back `hidden=1` with a starred number
+            // and getStopRoutes drops them, but their buses still run and
+            // report arrivals. The row takes the public number and the
+            // loop's own direction instead of staying blank.
+            val api =
+                FakeOasaApi().apply {
+                    stopArrivals =
+                        jsonArr(
+                            jsonObj("route_code" to "3167", "veh_code" to "V1", "btime2" to "37"),
+                        )
+                    routesForStop =
+                        jsonArr(
+                            jsonObj(
+                                "RouteCode" to "3167",
+                                "LineID" to "5*",
+                                "hidden" to "1",
+                                "LineDescr" to "ΛΑΜΠΡΙΝΗ - ΚΟΥΚΑΚΙ - ΛΑΜΠΡΙΝΗ",
+                                "RouteDescr" to "*** ΛΑΜΠΡΙΝΗ - ΚΟΥΚΑΚΙ - ΛΑΜΠΡΙΝΗ",
+                                "RouteDescrEng" to "LAMPRINI - KOYKAKI - LAMPRINI",
+                            ),
+                        )
+                }
+            val lines =
+                listOf(
+                    Line(Provider.OASA, "1992", "5", "ΛΑΜΠΡΙΝΗ", destination = "ΛΑΜΠΡΙΝΗ - ΤΖΙΤΖΙΦΙΕΣ"),
+                )
+
+            val greek = OasaRepository(api, testJson, { "el" }).observeArrivals("S1", lines).first()
+            assertEquals(1, greek.size)
+            assertEquals("5", greek[0].lineShortName)
+            assertEquals("ΛΑΜΠΡΙΝΗ - ΚΟΥΚΑΚΙ - ΛΑΜΠΡΙΝΗ", greek[0].destination)
+            assertEquals("ΛΑΜΠΡΙΝΗ - ΚΟΥΚΑΚΙ - ΛΑΜΠΡΙΝΗ", greek[0].lineName)
+
+            val english = OasaRepository(api, testJson, { "en" }).observeArrivals("S1", lines).first()
+            assertEquals("5", english[0].lineShortName)
+            assertEquals("LAMPRINI - KOYKAKI - LAMPRINI", english[0].destination)
+        }
+
+    @Test
+    fun arrivals_routeList_fetchedOncePerStop() =
+        runBlocking {
+            val api =
+                FakeOasaApi().apply {
+                    stopArrivals =
+                        jsonArr(
+                            jsonObj("route_code" to "3167", "veh_code" to "V1", "btime2" to "37"),
+                        )
+                    routesForStop =
+                        jsonArr(
+                            jsonObj(
+                                "RouteCode" to "3167",
+                                "LineID" to "5*",
+                                "hidden" to "1",
+                                "LineDescr" to "ΛΑΜΠΡΙΝΗ - ΚΟΥΚΑΚΙ - ΛΑΜΠΡΙΝΗ",
+                            ),
+                        )
+                }
+            val repo = OasaRepository(api, testJson, { "el" })
+            // Two poll cycles (two collections), one routes fetch.
+            repo.observeArrivals("S1", emptyList()).first()
+            repo.observeArrivals("S1", emptyList()).first()
+            assertEquals(1, api.routesForStopCalls)
+        }
+
+    @Test
+    fun arrivals_allRoutesKnown_skipsTheRouteFetch() =
+        runBlocking {
+            val api =
+                FakeOasaApi().apply {
+                    stopArrivals =
+                        jsonArr(
+                            jsonObj("route_code" to "R1", "veh_code" to "V1", "btime2" to "3"),
+                        )
+                }
+            val lines = listOf(Line(Provider.OASA, "R1", "040", "ΠΕΙΡΑΙΑΣ"))
+            OasaRepository(api, testJson, { "el" }).observeArrivals("S1", lines).first()
+            assertEquals(0, api.routesForStopCalls)
+        }
+
     // ---------- observeVehicles ----------
 
     @Test
