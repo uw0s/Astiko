@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -67,7 +68,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -461,6 +464,75 @@ fun Arrival.showsNoLocationIcon(): Boolean = !isScheduled && vehicle == null
 private val Arrival.isImminent: Boolean
     get() = !isScheduled && (etaMinutes ?: Int.MAX_VALUE) <= 90
 
+/** Only countdowns have digits to roll. "Now" and clock times crossfade. */
+private val ETA_COUNTDOWN = Regex("""(\d{1,3})′""")
+
+internal fun etaCountdownMinutes(text: String): Int? =
+    ETA_COUNTDOWN
+        .matchEntire(text)
+        ?.groupValues
+        ?.get(1)
+        ?.toIntOrNull()
+
+@Composable
+private fun EtaText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val minutes = etaCountdownMinutes(text)
+    if (minutes == null) {
+        Crossfade(
+            targetState = text,
+            animationSpec = tween(200),
+            label = "eta-text",
+        ) { value ->
+            Text(
+                text = value,
+                style = style,
+                color = color,
+                maxLines = 1,
+                modifier = modifier,
+            )
+        }
+        return
+    }
+    Row(
+        // One TalkBack node, otherwise every wheel reads as its own stop.
+        modifier = modifier.clearAndSetSemantics { contentDescription = text },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (digit in minutes.toString()) {
+            DigitRoll(digit = digit.digitToInt(), style = style, color = color)
+        }
+        Text(text = "′", style = style, color = color, maxLines = 1)
+    }
+}
+
+@Composable
+private fun DigitRoll(
+    digit: Int,
+    style: TextStyle,
+    color: Color,
+) {
+    AnimatedContent(
+        targetState = digit,
+        transitionSpec = {
+            (slideInVertically(tween(260)) { -it } + fadeIn(tween(120)))
+                .togetherWith(slideOutVertically(tween(260)) { it } + fadeOut(tween(120)))
+        },
+        label = "digit-roll",
+    ) { value ->
+        Text(
+            text = value.toString(),
+            style = style,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun ArrivalRow(
     arrival: Arrival,
@@ -546,8 +618,8 @@ private fun ArrivalRow(
             )
             Spacer(Modifier.width(4.dp))
         }
-        Text(
-            etaText,
+        EtaText(
+            text = etaText,
             style = MaterialTheme.typography.titleMedium,
             color = if (imminent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -580,8 +652,8 @@ private fun EtaBadge(
         modifier = modifier.widthIn(min = 40.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text,
+            EtaText(
+                text = text,
                 style = MaterialTheme.typography.labelLarge,
                 color =
                     if (imminent) {
@@ -589,8 +661,6 @@ private fun EtaBadge(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                textAlign = TextAlign.Center,
-                maxLines = 1,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
