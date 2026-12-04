@@ -5,6 +5,10 @@
 <p align="center"><b>Live arrivals, full-day timetables and live bus maps for 26 Greek cities.</b></p>
 
 <p align="center">
+<a href="https://play.google.com/store/apps/details?id=app.astiko"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="80" alt="Get it on Google Play" /></a>
+</p>
+
+<p align="center">
 <a href="https://github.com/uw0s/Astiko/releases"><img src="https://img.shields.io/github/v/release/uw0s/Astiko?color=0E6FD8" alt="Latest release" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0E6FD8.svg" alt="License: MIT" /></a>
 <a href="https://github.com/uw0s/astiko/actions"><img src="https://img.shields.io/github/actions/workflow/status/uw0s/astiko/android-ci.yml?branch=main&label=CI" alt="CI" /></a>
