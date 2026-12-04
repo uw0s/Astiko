@@ -309,6 +309,33 @@ class ArrivalsViewModelTest {
         }
 
     @Test
+    fun lastEmitRealtime_recordsEachEmissionAndStaysPutBetween() =
+        runTest(mainDispatcher.scheduler) {
+            var clock = 5_000L
+            val repo =
+                FakeTransitRepository().apply {
+                    stopRoutes = listOf(Line(Provider.OASA, "R1", "01", "ΚΕΝΤΡΟ"))
+                    arrivals = listOf(arrival(3))
+                    pollContinuously = true
+                }
+            val store = ViewModelStore()
+            val vm = ArrivalsViewModel(repo, FakeFavoritesRepository(), stop, nowRealtime = { clock })
+            store.put("arrivals", vm)
+            runCurrent()
+            assertEquals(5_000L, vm.lastEmitRealtime.value)
+
+            clock = 12_000L
+            runCurrent()
+            assertEquals(5_000L, vm.lastEmitRealtime.value)
+
+            mainDispatcher.scheduler.advanceTimeBy(POLL_INTERVAL_MS + 1L)
+            runCurrent()
+            assertEquals(12_000L, vm.lastEmitRealtime.value)
+
+            store.clear()
+        }
+
+    @Test
     fun load_failure_showsErrorAndStops() =
         runTest(mainDispatcher.scheduler) {
             val repo =
