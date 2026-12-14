@@ -75,6 +75,24 @@ class TimetableScreenTest {
         assertEquals(1, nextDepartureIndex(trips, LocalTime.of(6, 0)))
     }
 
+    @Test
+    fun startIndex_countsCollapsedLinesAndLeavesRoomForThePreviousTrip() {
+        assertEquals(11, timetableStartIndex(lineIndex = 2, isToday = true, nextIndex = 10, lastIndex = 20))
+        assertEquals(9, timetableStartIndex(lineIndex = 0, isToday = true, nextIndex = 10, lastIndex = 20))
+    }
+
+    @Test
+    fun startIndex_firstTwoDeparturesKeepTheHeaderAtTheTop() {
+        assertEquals(3, timetableStartIndex(lineIndex = 3, isToday = true, nextIndex = 0, lastIndex = 5))
+        assertEquals(3, timetableStartIndex(lineIndex = 3, isToday = true, nextIndex = 1, lastIndex = 5))
+    }
+
+    @Test
+    fun startIndex_afterServiceShowsTheEndOfTodayButOtherDaysStartAtTheHeader() {
+        assertEquals(19, timetableStartIndex(lineIndex = 0, isToday = true, nextIndex = null, lastIndex = 20))
+        assertEquals(2, timetableStartIndex(lineIndex = 2, isToday = false, nextIndex = null, lastIndex = 20))
+    }
+
     // ---------- openLineFor (which line the list shows open) ----------
 
     @Test

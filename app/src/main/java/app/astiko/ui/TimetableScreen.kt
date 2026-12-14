@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -218,10 +220,22 @@ fun TimetableScreen(
                                 picked = expandedLine,
                                 groups = groups,
                             )
+
+                        fun startIndex(lineIndex: Int): Int {
+                            val (line, trips) = groups[lineIndex]
+                            return timetableStartIndex(lineIndex, isToday, nextIndexByLine[line], trips.lastIndex)
+                        }
+
+                        val listState =
+                            key(selectedDay) {
+                                rememberLazyListState(
+                                    initialFirstVisibleItemIndex = if (openLine == null) 0 else startIndex(0),
+                                )
+                            }
                         Column(Modifier.fillMaxSize()) {
                             TimetableNote(target)
-                            LazyColumn(modifier = Modifier.weight(1f)) {
-                                groups.forEach { (line, trips) ->
+                            LazyColumn(modifier = Modifier.weight(1f), state = listState) {
+                                groups.forEachIndexed { index, (line, trips) ->
                                     stickyHeader(key = "line-$line") {
                                         CollapsedLineHeader(
                                             lineShortName = line,
@@ -232,8 +246,12 @@ fun TimetableScreen(
                                             expanded = openLine == line,
                                             collapsible = multiLine,
                                             onClick = {
-                                                expandedLine =
-                                                    if (expandedLine == line) null else line
+                                                if (expandedLine == line) {
+                                                    expandedLine = null
+                                                } else {
+                                                    expandedLine = line
+                                                    listState.requestScrollToItem(startIndex(index))
+                                                }
                                             },
                                         )
                                     }
@@ -269,6 +287,19 @@ fun TimetableScreen(
             }
         }
     }
+}
+
+internal fun timetableStartIndex(
+    lineIndex: Int,
+    isToday: Boolean,
+    nextIndex: Int?,
+    lastIndex: Int,
+): Int {
+    if (!isToday) return lineIndex
+    // Each preceding line takes one header. The sticky header covers the first
+    // scrolled row, so leave two rows before the target to show one earlier trip.
+    val target = nextIndex ?: lastIndex
+    return lineIndex + (target - 1).coerceAtLeast(0)
 }
 
 internal fun <T> openLineFor(
