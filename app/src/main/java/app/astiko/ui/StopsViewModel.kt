@@ -20,8 +20,10 @@ import app.astiko.util.runCatchingNotCancelled
 import app.astiko.util.startTrackingWithPoll
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class StopsViewModel(
@@ -40,6 +42,9 @@ class StopsViewModel(
      *  so the section renders correctly on the first frame. */
     val favoriteStops: StateFlow<List<Stop>> =
         favoritesRepository.favoriteStops.filteredByProvider(provider, viewModelScope) { it.provider }
+
+    val favoriteNames =
+        favoritesRepository.stopNames(provider).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /**
      * Favorites for the list. Like [favoriteStops], but with serving lines
@@ -191,6 +196,13 @@ class StopsViewModel(
                     if (!silent) _nearby.value = NearbyState.Error(e.message)
                 }
             }
+    }
+
+    fun renameFavorite(
+        stop: Stop,
+        name: String,
+    ) {
+        viewModelScope.launch { favoritesRepository.rename(stop, name) }
     }
 
     fun toggleFavorite(stop: Stop) {

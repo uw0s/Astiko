@@ -644,14 +644,19 @@ fun TwoLineRow(
     trailing: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     supporting: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .clip(ListRowShape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                ).padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         TwoLineRowContent(headline, trailing, supporting)
     }
