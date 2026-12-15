@@ -12,6 +12,7 @@ import app.astiko.data.TransitRepository
 import app.astiko.data.model.Line
 import app.astiko.data.model.LineVariant
 import app.astiko.data.model.Provider
+import app.astiko.util.normalizeSearchText
 import app.astiko.util.runCatchingNotCancelled
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 class LinesViewModel(
     private val provider: Provider,
@@ -51,7 +51,7 @@ class LinesViewModel(
             .filteredByProvider(provider, viewModelScope) { it.provider }
 
     val filteredLines: StateFlow<List<Line>> =
-        combine(lines, _query) { lines, q -> filter(lines, q) }
+        combine(lines, _query, ::filterLines)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
@@ -83,20 +83,6 @@ class LinesViewModel(
         }
     }
 
-    private fun filter(
-        lines: List<Line>,
-        q: String,
-    ): List<Line> {
-        // Locale.ROOT, since locale-sensitive uppercasing (Turkish "i" becomes
-        // "İ") would make "1" queries miss line "1" matches in Greek names.
-        val query = q.trim().uppercase(Locale.ROOT)
-        if (query.isEmpty()) return lines
-        return lines.filter {
-            it.shortName.uppercase(Locale.ROOT).contains(query) ||
-                it.longName.uppercase(Locale.ROOT).contains(query)
-        }
-    }
-
     companion object {
         fun factory(provider: Provider): ViewModelProvider.Factory =
             viewModelFactory {
@@ -109,6 +95,18 @@ class LinesViewModel(
                     )
                 }
             }
+    }
+}
+
+internal fun filterLines(
+    lines: List<Line>,
+    query: String,
+): List<Line> {
+    val q = normalizeSearchText(query.trim())
+    if (q.isEmpty()) return lines
+    return lines.filter {
+        normalizeSearchText(it.shortName).contains(q, ignoreCase = true) ||
+            normalizeSearchText(it.longName).contains(q, ignoreCase = true)
     }
 }
 
