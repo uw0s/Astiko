@@ -19,6 +19,26 @@ class StopClustersTest {
     private val anchor = stop("1", "ΣΥΝΤΑΓΜΑ", 37.9757, 23.7341)
 
     @Test
+    fun groupedSubtitleUsesNearestKnownDistance() {
+        val near = anchor.copy(id = "2", distanceKm = 0.103)
+        val far = anchor.copy(id = "3", distanceKm = 0.145)
+        assertEquals("103 m · 3 στάσεις", clusterSubtitle(listOf(anchor, far, near), "3 στάσεις"))
+    }
+
+    @Test
+    fun groupedSubtitleKeepsCountWithoutLocation() {
+        val other = anchor.copy(id = "2")
+        assertEquals("2 stops", clusterSubtitle(listOf(anchor, other), "2 stops"))
+    }
+
+    @Test
+    fun singleSubtitleKeepsStreetAndCompactDistance() {
+        val stop = anchor.copy(street = "Ermou", distanceKm = 0.103)
+        assertEquals("Ermou · 103m", clusterSubtitle(listOf(stop), null))
+        assertEquals("", clusterSubtitle(listOf(anchor), null))
+    }
+
+    @Test
     fun sameNameClose_mergeIntoOneCluster() {
         val near = stop("2", "ΣΥΝΤΑΓΜΑ", anchor.lat + 0.00027, anchor.lon) // ~30 m
         val clusters = clusterStops(listOf(anchor, near))

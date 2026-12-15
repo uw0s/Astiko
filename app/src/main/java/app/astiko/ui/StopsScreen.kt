@@ -291,8 +291,7 @@ internal fun StopClusterRow(
     modifier: Modifier = Modifier,
     code: String? = null,
 ) {
-    val ref = cluster.first()
-    val distances = cluster.mapNotNull { it.distanceKm }
+    val count = cluster.size
     val badges = cluster.flatMap { it.servingLines }.distinct()
 
     TwoLineRow(
@@ -308,11 +307,8 @@ internal fun StopClusterRow(
         },
         supporting = {
             Column {
-                val sub =
-                    listOf(ref.street.orEmpty(), distances.joinToString("/") { formatDistance(it) })
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · ")
-                CodeSubtitle(code, sub, MaterialTheme.typography.bodySmall)
+                val countLabel = if (count > 1) pluralStringResource(R.plurals.stops_count, count, count) else null
+                CodeSubtitle(code, clusterSubtitle(cluster, countLabel), MaterialTheme.typography.bodySmall)
                 if (badges.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     RouteBadges(badges)
