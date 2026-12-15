@@ -33,6 +33,17 @@ fun clusterStops(stops: List<Stop>): List<List<Stop>> {
     return clusters
 }
 
+internal fun clusterSubtitle(
+    cluster: List<Stop>,
+    countLabel: String?,
+): String {
+    val nearest = cluster.mapNotNull { it.distanceKm }.minOrNull()
+    val distance = nearest?.let { formatDistance(it, unitSeparator = if (cluster.size > 1) " " else "") }
+    return listOfNotNull(cluster.first().street, distance, countLabel)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+}
+
 /** The headline a row shows for [cluster]: the distinct names joined. */
 internal fun clusterLabel(cluster: List<Stop>): String = cluster.map { it.name }.distinct().joinToString(" / ")
 

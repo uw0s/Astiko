@@ -25,9 +25,15 @@ private val uiLocale: Locale
             AppLanguage.SYSTEM -> Locale.getDefault()
         }
 
-/** 830 m / 1.2 km, compact and without a space (cluster rows join as "45m/58m"). */
-fun formatDistance(km: Double): String =
-    if (km < 1.0) "${(km * 1000).roundToInt()}m" else String.format(uiLocale, "%.1fkm", km)
+fun formatDistance(
+    km: Double,
+    unitSeparator: String = "",
+): String =
+    if (km < 1.0) {
+        "${(km * 1000).roundToInt()}${unitSeparator}m"
+    } else {
+        String.format(uiLocale, "%.1f%skm", km, unitSeparator)
+    }
 
 /** 0 -> [nowLabel] ("Τώρα"/"Now"), else "3′". Callers pass a localized label. */
 fun formatEta(
