@@ -63,6 +63,9 @@
     <string name="choose_direction_hint">Pick the direction you want</string>
 
     <!-- Stops screen -->
+    <string name="rename_stop">Rename stop</string>
+    <string name="custom_stop_name">Stop name</string>
+    <string name="save">Save</string>
     <string name="favorites">Favorite stops</string>
     <string name="no_favorites">You don\'t have favorite stops yet</string>
     <string name="nearby">Nearby stops</string>

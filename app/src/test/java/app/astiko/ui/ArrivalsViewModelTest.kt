@@ -228,10 +228,23 @@ class FakeFavoritesRepository(
         toggled += stop
         _favoriteStops.value =
             if (_favoriteStops.value.any { it.id == stop.id && it.provider == stop.provider }) {
+                rename(stop, "")
                 _favoriteStops.value.filterNot { it.id == stop.id && it.provider == stop.provider }
             } else {
                 _favoriteStops.value + stop
             }
+    }
+
+    private val names = mutableMapOf<Provider, MutableStateFlow<Map<String, String>>>()
+
+    override fun stopNames(provider: Provider) = names.getOrPut(provider) { MutableStateFlow(emptyMap()) }
+
+    override suspend fun rename(
+        stop: Stop,
+        name: String,
+    ) {
+        val flow = stopNames(stop.provider)
+        flow.value = if (name.isBlank()) flow.value - stop.id else flow.value + (stop.id to name.trim())
     }
 
     override suspend fun replace(stop: Stop) {

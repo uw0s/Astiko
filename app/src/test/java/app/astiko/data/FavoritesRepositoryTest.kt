@@ -82,6 +82,61 @@ class FavoritesRepositoryTest {
         }
 
     @Test
+    fun `custom names survive enrichment and reopening without changing the official name`() =
+        runTest {
+            val store = dataStore(backgroundScope)
+            val repository = FavoritesRepository(store, backgroundScope)
+            repository.toggle(stop)
+            repository.rename(stop, "  Προς κέντρο  ")
+            val enriched = stop.copy(servingLines = listOf("040"))
+            repository.replace(enriched)
+
+            val reopened = FavoritesRepository(store, backgroundScope)
+            assertEquals(mapOf(stop.id to "Προς κέντρο"), reopened.stopNames(stop.provider).first())
+            assertEquals(listOf(enriched), reopened.favoriteStops.first { it.isNotEmpty() })
+        }
+
+    @Test
+    fun `stop names keep 25 visible characters without splitting emoji or accents`() =
+        runTest {
+            val repository = FavoritesRepository(dataStore(backgroundScope), backgroundScope)
+            repository.toggle(stop)
+            val name = "α".repeat(20) + "🚌👍🏽🇬🇷👨‍👩‍👧‍👦ε\u0301"
+            repository.rename(stop, name + "extra")
+            assertEquals(name, repository.stopNames(stop.provider).first()[stop.id])
+            assertEquals("a".repeat(25), limitStopName("a".repeat(10_000)))
+            assertEquals("Home", limitStopName("Homea" + "\u0301".repeat(2_000)))
+        }
+
+    @Test
+    fun `names are separate for same-name stops and matching ids across providers`() =
+        runTest {
+            val repository = FavoritesRepository(dataStore(backgroundScope), backgroundScope)
+            val otherStop = stop.copy(id = "60011")
+            val otherCity = stop.copy(provider = Provider.OSETh)
+            listOf(stop, otherStop, otherCity).forEach { repository.toggle(it) }
+
+            repository.rename(stop, "Work")
+            repository.rename(otherStop, "Home")
+            repository.rename(otherCity, "School")
+            repository.rename(stop, "   ")
+            assertEquals(mapOf(otherStop.id to "Home"), repository.stopNames(stop.provider).first())
+            assertEquals(mapOf(stop.id to "School"), repository.stopNames(otherCity.provider).first())
+        }
+
+    @Test
+    fun `removing a favorite clears its name and a late rename cannot restore it`() =
+        runTest {
+            val repository = FavoritesRepository(dataStore(backgroundScope), backgroundScope)
+            repository.toggle(stop)
+            repository.rename(stop, "Work")
+            repository.toggle(stop)
+            repository.rename(stop, "Home")
+            repository.toggle(stop)
+            assertTrue(repository.stopNames(stop.provider).first().isEmpty())
+        }
+
+    @Test
     fun `replace updates the favorite in place`() =
         runTest {
             val repository = FavoritesRepository(dataStore(backgroundScope), backgroundScope)

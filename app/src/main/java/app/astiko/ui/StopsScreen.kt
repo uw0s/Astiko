@@ -18,11 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,8 +34,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,16 +49,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.astiko.R
+import app.astiko.data.limitStopName
 import app.astiko.data.model.City
 import app.astiko.data.model.Stop
 import app.astiko.util.hasLocationPermission
@@ -73,6 +85,8 @@ fun StopsScreen(
     val nearby by viewModel.nearby.collectAsState()
     val favorites by viewModel.favoriteStops.collectAsState()
     val favoriteRows by viewModel.favoriteRows.collectAsState()
+    val favoriteNames by viewModel.favoriteNames.collectAsState()
+    var editing by remember { mutableStateOf<Stop?>(null) }
     var chooser by remember { mutableStateOf<List<Stop>?>(null) }
     val context = LocalContext.current
 
@@ -146,6 +160,8 @@ fun StopsScreen(
                         onClick = { onStopClick(stop) },
                         modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                         code = stop.id,
+                        customName = favoriteNames[stop.id],
+                        onRename = { editing = stop },
                     )
                 }
             }
@@ -256,6 +272,18 @@ fun StopsScreen(
         item { Spacer(Modifier.height(16.dp)) }
     }
 
+    editing?.let { stop ->
+        RenameStopDialog(
+            stop = stop,
+            current = favoriteNames[stop.id].orEmpty(),
+            onDismiss = { editing = null },
+            onSave = { name ->
+                viewModel.renameFavorite(stop, name)
+                editing = null
+            },
+        )
+    }
+
     // Chooser: same-name / same-place stops, pick the direction you want.
     // Opened content-sized (skipPartiallyExpanded). A 5+ stop cluster is
     // taller than the sheet's half-screen resting position, so opening
@@ -278,6 +306,55 @@ fun StopsScreen(
     }
 }
 
+@Composable
+private fun RenameStopDialog(
+    stop: Stop,
+    current: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var name by remember {
+        mutableStateOf(TextFieldValue(current, TextRange(current.length)))
+    }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { CodeSubtitle(stop.id, stop.name, MaterialTheme.typography.titleMedium) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { edit ->
+                    val limited = limitStopName(edit.text)
+                    if (limited == edit.text) {
+                        name = edit
+                    } else if (edit.selection.start == edit.text.length && limited.isNotEmpty()) {
+                        name = edit.copy(text = limited)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                label = { Text(stringResource(R.string.custom_stop_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(name.text) }),
+                trailingIcon = {
+                    if (name.text.isNotEmpty()) {
+                        IconButton(onClick = { name = TextFieldValue() }) {
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear))
+                        }
+                    }
+                },
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name.text) }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
 /**
  * One row per "place": one stop, or a group of twins across the road.
  * Shows a stop code tag when the caller passes one, distances and route
@@ -290,16 +367,20 @@ internal fun StopClusterRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     code: String? = null,
+    customName: String? = null,
+    onRename: (() -> Unit)? = null,
 ) {
     val count = cluster.size
     val badges = cluster.flatMap { it.servingLines }.distinct()
 
     TwoLineRow(
         onClick = onClick,
+        onLongClick = onRename,
+        onLongClickLabel = if (onRename != null) stringResource(R.string.rename_stop) else null,
         modifier = modifier,
         headline = {
             Text(
-                clusterLabel(cluster),
+                customName ?: clusterLabel(cluster),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -308,7 +389,8 @@ internal fun StopClusterRow(
         supporting = {
             Column {
                 val countLabel = if (count > 1) pluralStringResource(R.plurals.stops_count, count, count) else null
-                CodeSubtitle(code, clusterSubtitle(cluster, countLabel), MaterialTheme.typography.bodySmall)
+                val subtitle = if (customName == null) clusterSubtitle(cluster, countLabel) else cluster.first().name
+                CodeSubtitle(code, subtitle, MaterialTheme.typography.bodySmall)
                 if (badges.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     RouteBadges(badges)

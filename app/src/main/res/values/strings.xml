@@ -63,6 +63,9 @@
     <string name="line_code_badge">Γραμμή %1$s</string>
 
     <!-- Stops screen -->
+    <string name="rename_stop">Μετονομασία στάσης</string>
+    <string name="custom_stop_name">Όνομα στάσης</string>
+    <string name="save">Αποθήκευση</string>
     <string name="favorites">Αγαπημένες στάσεις</string>
     <string name="no_favorites">Δεν έχεις αγαπημένες στάσεις ακόμα</string>
     <string name="nearby">Κοντινές στάσεις</string>
