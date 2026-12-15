@@ -80,6 +80,12 @@ class ArrivalsViewModel(
     private val _lastUpdated = MutableStateFlow<String?>(null)
     val lastUpdated: StateFlow<String?> = _lastUpdated.asStateFlow()
 
+    private val _lastEmitRealtime = MutableStateFlow(0L)
+
+    /** Elapsed realtime of the last successful emission, shared by
+     *  [refreshNow] and the countdown ring. Zero until the first emission. */
+    val lastEmitRealtime: StateFlow<Long> = _lastEmitRealtime.asStateFlow()
+
     init {
         load()
     }
@@ -193,10 +199,6 @@ class ArrivalsViewModel(
      *  the routes. */
     private var pollLines: List<Line>? = null
 
-    /** Monotonic time of the last successful emission; 0 = none yet. The
-     *  [refreshNow] gate: quick app switches must not double-fetch. */
-    private var lastEmitRealtime = 0L
-
     /**
      * Silent one-time warm-up of today's stop timetable. The arrivals
      * screen is the app's highest-traffic screen, so it warms exactly the
@@ -255,7 +257,7 @@ class ArrivalsViewModel(
                                         clearSelection()
                                     }
                                 }
-                                lastEmitRealtime = nowRealtime()
+                                _lastEmitRealtime.value = nowRealtime()
                                 _lastUpdated.value = LocalTime.now().format(TIME_FORMAT)
                                 _error.value = null
                                 _loading.value = false
@@ -301,7 +303,7 @@ class ArrivalsViewModel(
     fun refreshNow() {
         val lines = pollLines ?: return
         if (_lastUpdated.value == null) return
-        if (nowRealtime() - lastEmitRealtime < FOREGROUND_REFRESH_MIN_AGE_MS) return
+        if (nowRealtime() - _lastEmitRealtime.value < FOREGROUND_REFRESH_MIN_AGE_MS) return
         pollJob?.cancel()
         startPolling(lines)
     }

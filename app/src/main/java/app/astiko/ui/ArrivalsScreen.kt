@@ -135,6 +135,7 @@ fun ArrivalsScreen(
     val loading by viewModel.loading.collectAsState()
     val error by viewModel.error.collectAsState()
     val lastUpdated by viewModel.lastUpdated.collectAsState()
+    val lastEmitRealtime by viewModel.lastEmitRealtime.collectAsState()
     val favorites by viewModel.favoriteStops.collectAsState()
     val favoriteLines by viewModel.favoriteLines.collectAsState()
     val isFavorite = favorites.any { it.id == stop.id }
@@ -308,7 +309,7 @@ fun ArrivalsScreen(
                                     ),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    CountdownRing(lastUpdated)
+                                    CountdownRing(lastEmitRealtime)
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         if (scheduled) {
@@ -670,25 +671,13 @@ private fun EtaBadge(
 private enum class ArrivalsScreenState { LOADING, ERROR, CONTENT }
 
 /**
- * Ring next to the last-updated label. Sweeps over the poll interval
- * and resets when data lands (lastUpdated changes on every emission,
- * including the degraded schedule rows). Past POLL_INTERVAL_MS plus
- * POLL_GRACE_MS it goes indeterminate: from a screen-off wake the app
- * retries on its own schedule and a failed fetch can take seconds, so
- * a moving arc says "working on it" where a frozen full circle read as
- * stuck.
- *
- * Progress is wall-clock time since the last emission, not an animation
- * clock. An animation freezes with the process and jumps to its end on
- * wake, leaving the ring full and static until the next emission.
+ * Measure from the last emission so scrolling the row out of view
+ * and back doesn't restart the ring. An overdue poll shows
+ * indeterminate progress rather than a frozen full circle.
  */
 @Composable
-private fun CountdownRing(lastUpdated: String?) {
+private fun CountdownRing(lastEmitRealtime: Long) {
     var nowMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    val lastEmitAt = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(lastUpdated) {
-        lastEmitAt.longValue = SystemClock.elapsedRealtime()
-    }
     // 4 Hz ticker, gated on STARTED so it writes nothing while the app
     // is backgrounded. The loop writes before it delays. The first tick
     // on return is immediate, so the wake frame is never stale.
@@ -701,7 +690,7 @@ private fun CountdownRing(lastUpdated: String?) {
             }
         }
     }
-    val sinceEmitMs = nowMs - lastEmitAt.longValue
+    val sinceEmitMs = nowMs - lastEmitRealtime
     val progress = (sinceEmitMs / POLL_INTERVAL_MS.toFloat()).coerceIn(0f, 1f)
     val stale = sinceEmitMs > POLL_INTERVAL_MS + POLL_GRACE_MS
     if (stale) {
